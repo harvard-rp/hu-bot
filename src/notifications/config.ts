@@ -4,7 +4,7 @@ import { z } from 'zod';
 const reservedLogins =
   /^(?:postgres|supabase_admin|service_role|authenticator|anon|authenticated|hu_notification_consumer)(?:\.|$)/i;
 
-function parseDatabaseUrl(value: string) {
+export function parseDatabaseUrl(value: string) {
   try {
     const url = new URL(value);
     const user = decodeURIComponent(url.username);

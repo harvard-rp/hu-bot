@@ -1,6 +1,8 @@
+import { once } from 'node:events';
+import { Events } from 'discord.js';
 import { writeSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { loadConfig } from './config.js';
+import { ConfigurationError, loadConfig } from './config.js';
 import {
   createDiscordClient,
   createDiscordRest,
@@ -15,6 +17,10 @@ import { createLogger } from './logger.js';
 import { createNotificationTransport } from './notifications/discord.js';
 import { createNotificationStore } from './notifications/store.js';
 import { runNotificationWorker } from './notifications/worker.js';
+import { parseRoleInventory } from './role-sync/config.js';
+import { createRoleSyncDiscord } from './role-sync/discord.js';
+import { createRoleSyncStore } from './role-sync/store.js';
+import { runRoleSync } from './role-sync/worker.js';
 
 async function main(): Promise<void> {
   let logger = createLogger('info', process.env.DISCORD_TOKEN?.trim() ?? '');
@@ -37,6 +43,24 @@ async function main(): Promise<void> {
     const config = loadConfig(process.env);
     logger = createLogger(config.logLevel, config.token);
 
+    let roleMapping;
+    if (config.roleSync) {
+      try {
+        roleMapping = parseRoleInventory(
+          await readFile(
+            config.roleSync.settings.DISCORD_ROLE_SYNC_INVENTORY_FILE,
+            'utf8',
+          ),
+          config.guildId,
+          config.rolePolicy.rpRoleIds,
+          config.rolePolicy.staffRoleIds,
+        );
+      } catch {
+        if (mode === '--check-config')
+          throw new ConfigurationError(['DISCORD_ROLE_SYNC_INVENTORY_FILE']);
+        logger.log('error', 'role_sync.inventory_rejected');
+      }
+    }
     if (mode === '--check-config') {
       logger.log('info', 'configuration.valid');
       return;
@@ -65,12 +89,13 @@ async function main(): Promise<void> {
     if (!notifications && config.notificationsRequested) {
       logger.log('warn', 'notifications.writes_disabled');
     }
-    await runBot(
-      client,
-      config.token,
-      signal,
-      notifications
-        ? async (workerSignal) => {
+    const roleSync = config.roleSync;
+    const mapping = roleMapping;
+    await runBot(client, config.token, signal, async (workerSignal) => {
+      const tasks: Promise<void>[] = [];
+      if (notifications)
+        tasks.push(
+          (async () => {
             const ca = notifications.caFile
               ? await readFile(notifications.caFile, 'utf8')
               : undefined;
@@ -88,9 +113,58 @@ async function main(): Promise<void> {
             } finally {
               await close();
             }
-          }
-        : undefined,
-    );
+          })(),
+        );
+      if (roleSync && mapping)
+        tasks.push(
+          (async () => {
+            const options = roleSync.settings;
+            try {
+              if (!client.isReady())
+                await once(client, Events.ClientReady, {
+                  signal: workerSignal,
+                });
+              if (!client.user || workerSignal.aborted) return;
+              const ca = options.DISCORD_ROLE_SYNC_CA_FILE
+                ? await readFile(options.DISCORD_ROLE_SYNC_CA_FILE, 'utf8')
+                : undefined;
+              const { store, close } = createRoleSyncStore(
+                options.DISCORD_ROLE_SYNC_DATABASE_URL,
+                logger,
+                ca,
+              );
+              try {
+                const discord = createRoleSyncDiscord(
+                  config.token,
+                  config.guildId,
+                  client.user.id,
+                );
+                await runRoleSync(
+                  store,
+                  discord,
+                  mapping,
+                  roleSync.dryRun,
+                  options.DISCORD_ROLE_SYNC_INTERVAL_SECONDS * 1000,
+                  logger,
+                  workerSignal,
+                );
+              } finally {
+                await close();
+              }
+            } catch {
+              if (!workerSignal.aborted)
+                logger.log('error', 'role_sync.worker_unavailable');
+            }
+          })(),
+        );
+      try {
+        await Promise.all(tasks);
+      } catch (error) {
+        controller.abort();
+        await Promise.allSettled(tasks);
+        throw error;
+      }
+    });
   } catch (error) {
     if (
       controller.signal.aborted &&
