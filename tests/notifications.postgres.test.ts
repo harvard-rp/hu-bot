@@ -78,7 +78,11 @@ describe.skipIf(!localFixture)(
         [eventId, randomUUID(), playerId, randomUUID()],
       );
       await admin.query(
-        'INSERT INTO private.discord_notification_delivery(event_id, attempts) VALUES ($1, $2)',
+        'INSERT INTO private.player_notifications(id,event_id,recipient_id) VALUES ($1,$1,$2)',
+        [eventId, playerId],
+      );
+      await admin.query(
+        'INSERT INTO private.discord_notification_delivery(id,event_id,attempts) VALUES ($1,$1,$2)',
         [eventId, attempts],
       );
       return eventId;
@@ -103,7 +107,7 @@ describe.skipIf(!localFixture)(
           connection.store.claim(),
           second.store.claim(),
         ]);
-        expect(leases.map((lease) => lease?.eventId).sort()).toEqual(
+        expect(leases.map((lease) => lease?.deliveryId).sort()).toEqual(
           events.sort(),
         );
         expect(
@@ -132,7 +136,7 @@ describe.skipIf(!localFixture)(
       await expect(connection.store.claim()).resolves.toBeUndefined();
       await expire(eventId);
       const replacement = (await connection.store.claim()) as Lease;
-      expect(replacement).toMatchObject({ eventId, attempt: 2 });
+      expect(replacement).toMatchObject({ deliveryId: eventId, attempt: 2 });
       expect(replacement.token).not.toBe(lease.token);
       await expect(
         connection.store.finish(lease, { outcome: 'sent' }),

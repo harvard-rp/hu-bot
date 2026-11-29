@@ -1,10 +1,12 @@
 import { checkServerIdentity } from 'node:tls';
 import pg from 'pg';
+import type { NotificationMessage } from './message.js';
 import type { Logger } from '../logger.js';
 import type { NotificationDatabase } from './config.js';
 
 export interface Lease {
-  eventId: string;
+  deliveryId: string;
+  event: NotificationMessage;
   discordId: string;
   token: string;
   attempt: number;
@@ -21,7 +23,11 @@ export interface NotificationStore {
 }
 
 interface ClaimRow {
-  event_id: string;
+  delivery_id: string;
+  kind: NotificationMessage['kind'];
+  audience: NotificationMessage['audience'];
+  character_id: string;
+  event_created_at: Date;
   discord_id: string;
   lease_token: string;
   attempt: number;
@@ -79,12 +85,18 @@ export function createNotificationStore(
     claim: () =>
       transaction(async (client) => {
         const { rows } = await client.query<ClaimRow>(
-          'SELECT * FROM notification_dispatch.claim_discord(batch_size => 1)',
+          'SELECT * FROM notification_dispatch.claim_discord_v2(batch_size => 1)',
         );
         const row = rows[0];
         if (!row) return;
         return {
-          eventId: row.event_id,
+          deliveryId: row.delivery_id,
+          event: {
+            kind: row.kind,
+            audience: row.audience,
+            characterId: row.character_id,
+            createdAt: row.event_created_at,
+          },
           discordId: row.discord_id,
           token: row.lease_token,
           attempt: row.attempt,
@@ -96,7 +108,7 @@ export function createNotificationStore(
         const { rows } = await client.query<{ finished: boolean }>(
           'SELECT notification_dispatch.finish_discord($1::uuid, $2::uuid, $3::text, $4::integer) AS finished',
           [
-            lease.eventId,
+            lease.deliveryId,
             lease.token,
             completion.outcome,
             completion.outcome === 'rate_limited'

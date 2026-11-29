@@ -95,8 +95,9 @@ export async function runNotificationWorker(
       // Once sending starts, let the bounded request and its acknowledgment drain on shutdown.
       const result = await send(
         lease.discordId,
-        lease.eventId,
+        lease.deliveryId,
         AbortSignal.timeout(requestMs),
+        lease.event,
       );
       const completion = completionFor(result);
       const ratePause =

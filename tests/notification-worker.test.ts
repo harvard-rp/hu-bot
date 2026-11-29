@@ -7,7 +7,13 @@ import { runNotificationWorker } from '../src/notifications/worker.js';
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn() }));
 
 const lease = () => ({
-  eventId: '00112233-4455-4677-8899-aabbccddeeff',
+  event: {
+    kind: 'character_submitted',
+    audience: 'player',
+    characterId: '00112233-4455-4677-8899-aabbccddeeff',
+    createdAt: new Date(0),
+  } as const,
+  deliveryId: '00112233-4455-4677-8899-aabbccddeeff',
   discordId: '100000000000000001',
   token: 'fixture-lease-token',
   attempt: 1,
@@ -70,7 +76,7 @@ describe('notification worker', () => {
       expect.objectContaining({ rate_limited: 1 }),
     );
     expect(JSON.stringify(log.mock.calls)).not.toMatch(
-      new RegExp([work.eventId, work.discordId, work.token].join('|')),
+      new RegExp([work.deliveryId, work.discordId, work.token].join('|')),
     );
   });
 

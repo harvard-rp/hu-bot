@@ -2,8 +2,8 @@ import {
   CannotSendMessagesToThisUserErrorCodes,
   RESTJSONErrorCodes,
   Routes,
-  type RESTPostAPIChannelMessageJSONBody,
 } from 'discord-api-types/v10';
+import { renderNotification, type NotificationMessage } from './message.js';
 import type { Completion } from './store.js';
 
 export type DeliveryResult =
@@ -12,8 +12,9 @@ export type DeliveryResult =
 
 export type NotificationTransport = (
   discordId: string,
-  eventId: string,
+  deliveryId: string,
   signal: AbortSignal,
+  event: NotificationMessage,
 ) => Promise<DeliveryResult>;
 
 const api = 'https://discord.com/api/v10';
@@ -120,15 +121,14 @@ export function createNotificationTransport(
     );
   }
 
-  const content = [
-    '**Harvard University — Digital Campus**',
-    '',
-    'Une nouvelle notification vous attend dans votre espace personnel.',
-    '',
-    `Consulter le Digital Campus : <${campusUrl}>`,
-  ].join('\n');
-
-  return async (discordId, eventId, signal) => {
+  return async (discordId, deliveryId, signal, event) => {
+    // Fail closed on malformed DB data before contacting Discord.
+    let payload;
+    try {
+      payload = renderNotification(campusUrl, deliveryId, event);
+    } catch {
+      return { outcome: 'blocked' };
+    }
     let pauseSeconds = 0;
     try {
       const dm = await post(
@@ -139,19 +139,6 @@ export function createNotificationTransport(
       if ('result' in dm) return dm.result;
 
       pauseSeconds = dm.pauseSeconds;
-      const payload: RESTPostAPIChannelMessageJSONBody = {
-        content,
-        allowed_mentions: {
-          parse: [],
-          users: [],
-          roles: [],
-          replied_user: false,
-        },
-        nonce: Buffer.from(eventId.replaceAll('-', ''), 'hex').toString(
-          'base64url',
-        ),
-        enforce_nonce: true,
-      };
       // Both calls share one deadline, including reading their response bodies.
       signal.throwIfAborted();
       const message = await post(
