@@ -39,7 +39,7 @@ const player = {
 const signal = new AbortController().signal;
 const desired = {
   discord_id: target,
-  role_keys: ['rp:student', 'house:adams', 'house:cabot'],
+  role_keys: ['access:pass_rp', 'rp:student', 'house:adams', 'house:cabot'],
 };
 const source = { page: async () => [player], desired: async () => desired };
 function adapter(state: ReturnType<typeof fakeDiscord>) {
@@ -97,7 +97,11 @@ describe('reviewed inventory', () => {
 
 describe('role reconciliation', () => {
   it('plans in dry-run, reconciles only mapped roles and confirms convergence after restart', async () => {
-    const rest = fakeDiscord([protectedRole, mapping['rp:citizen'].id]);
+    const rest = fakeDiscord([
+      protectedRole,
+      mapping['rp:citizen'].id,
+      mapping['access:no_sheet'].id,
+    ]);
     const preview = summary();
     await reconcilePlayer(
       player,
@@ -109,6 +113,8 @@ describe('role reconciliation', () => {
       signal,
     );
     expect(preview.planned).toEqual({
+      'remove:access:no_sheet': 1,
+      'add:access:pass_rp': 1,
       'add:rp:student': 1,
       'remove:rp:citizen': 1,
       'add:house:adams': 1,
@@ -127,6 +133,7 @@ describe('role reconciliation', () => {
     expect(rest.held).toEqual(
       new Set([
         protectedRole,
+        mapping['access:pass_rp'].id,
         mapping['rp:student'].id,
         mapping['house:adams'].id,
         mapping['house:cabot'].id,
@@ -141,21 +148,75 @@ describe('role reconciliation', () => {
       summary(),
       signal,
     );
-    expect(rest.mutations).toHaveLength(4);
+    expect(rest.mutations).toHaveLength(6);
+    expect(rest.mutations.slice(0, 2)).toEqual([
+      ['DELETE', mapping['access:no_sheet'].id],
+      ['PUT', mapping['access:pass_rp'].id],
+    ]);
   });
 
   it('removes only managed roles when no character remains eligible', async () => {
-    const rest = fakeDiscord([protectedRole, mapping['rp:citizen'].id]);
+    const rest = fakeDiscord([
+      protectedRole,
+      mapping['rp:citizen'].id,
+      mapping['access:pass_rp'].id,
+    ]);
     await reconcilePlayer(
       player,
-      { ...source, desired: async () => ({ ...desired, role_keys: [] }) },
+      {
+        ...source,
+        desired: async () => ({ ...desired, role_keys: ['access:no_sheet'] }),
+      },
       adapter(rest),
       mapping,
       false,
       summary(),
       signal,
     );
-    expect(rest.held).toEqual(new Set([protectedRole]));
+    expect(rest.held).toEqual(
+      new Set([protectedRole, mapping['access:no_sheet'].id]),
+    );
+  });
+
+  it.each([{ keys: [] }, { keys: ['access:pass_rp', 'access:no_sheet'] }])(
+    'skips an incomplete or conflicting access contract (%j)',
+    async ({ keys }) => {
+      const rest = fakeDiscord([mapping['access:pass_rp'].id]);
+      const outcome = summary();
+      await reconcilePlayer(
+        player,
+        { ...source, desired: async () => ({ ...desired, role_keys: keys }) },
+        adapter(rest),
+        mapping,
+        false,
+        outcome,
+        signal,
+      );
+      expect(outcome.blocked).toBe(1);
+      expect(rest.mutations).toHaveLength(0);
+    },
+  );
+
+  it('does not grant Pass RP when Sans Fiche cannot be removed', async () => {
+    const rest = fakeDiscord([mapping['access:no_sheet'].id]);
+    const obsolete = rest.roles.find(
+      (role) => role.id === mapping['access:no_sheet'].id,
+    );
+    if (!obsolete) throw Error('Missing fixture role');
+    obsolete.permissions = '8';
+    const outcome = summary();
+    await reconcilePlayer(
+      player,
+      source,
+      adapter(rest),
+      mapping,
+      false,
+      outcome,
+      signal,
+    );
+    expect(rest.held.has(mapping['access:pass_rp'].id)).toBe(false);
+    expect(rest.held.has(mapping['access:no_sheet'].id)).toBe(true);
+    expect(outcome.blocked).toBe(2);
   });
 
   it('skips absent members and stops on denied mutations', async () => {
@@ -254,7 +315,9 @@ describe('role reconciliation', () => {
     const changing = {
       ...source,
       desired: async () =>
-        ++reads === 1 ? desired : { ...desired, role_keys: [] },
+        ++reads === 1
+          ? desired
+          : { ...desired, role_keys: ['access:no_sheet'] },
     };
     await reconcilePlayer(
       player,
@@ -348,6 +411,8 @@ it.each([
   ['rp:staff_member', '𝐏ersonnel de l’Université'],
   ['rp:citizen', '𝐂itoyens'],
   ['house:adams', '𝐀dams 𝐇ouse'],
+  ['access:pass_rp', '𝐏ass RP'],
+  ['access:no_sheet', '𝐒ans Fiche'],
 ] as const)('accepts only complete normalized labels for %s', (key, name) => {
   expect(matchesRoleKey(key, name)).toBe(true);
   expect(matchesRoleKey(key, 'Parents ' + name)).toBe(false);

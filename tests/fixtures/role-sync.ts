@@ -12,7 +12,13 @@ export const mapping = Object.fromEntries(
     key,
     {
       id: String(990100000000001000n + BigInt(i)),
-      name: labels[i] ?? `House ${key.slice(6)}`,
+      name:
+        labels[i] ??
+        (key === 'access:pass_rp'
+          ? 'Pass RP'
+          : key === 'access:no_sheet'
+            ? 'Sans Fiche'
+            : `House ${key.slice(6)}`),
     },
   ]),
 ) as RoleMapping;

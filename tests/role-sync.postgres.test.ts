@@ -44,7 +44,7 @@ it.skipIf(!port || !password || !caFile)(
     try {
       const [player] = await first.store.page(null);
       if (!player) throw Error('Missing fixture player');
-      const fake = fakeDiscord([protectedRole]);
+      const fake = fakeDiscord([protectedRole, mapping['access:no_sheet'].id]);
       const rest = createRoleSyncDiscord(
         'fixture-only',
         guild,
@@ -64,6 +64,7 @@ it.skipIf(!port || !password || !caFile)(
       expect(fake.held).toEqual(
         new Set([
           protectedRole,
+          mapping['access:pass_rp'].id,
           mapping['rp:student'].id,
           mapping['rp:teacher'].id,
           mapping['rp:staff_member'].id,
@@ -86,7 +87,9 @@ it.skipIf(!port || !password || !caFile)(
         summary(),
         signal,
       );
-      expect(fake.held).toEqual(new Set([protectedRole]));
+      expect(fake.held).toEqual(
+        new Set([protectedRole, mapping['access:no_sheet'].id]),
+      );
       const before = fake.mutations.length;
       fake.held.add(mapping['rp:student'].id);
       await admin.query(
