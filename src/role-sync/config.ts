@@ -36,10 +36,10 @@ const inventory = z.strictObject({
 export type RoleInventory = z.output<typeof inventory>;
 
 const rpNames = {
-  'rp:student': 'eleve',
-  'rp:teacher': 'professeur',
-  'rp:staff_member': 'personnel',
-  'rp:citizen': 'citoyen',
+  'rp:student': ['eleve', 'eleves'],
+  'rp:teacher': ['professeur', 'professeurs'],
+  'rp:staff_member': ['personnel', 'personnel de l universite'],
+  'rp:citizen': ['citoyen', 'citoyens'],
 } as const;
 
 export function matchesRoleKey(key: (typeof roleKeys)[number], name: string) {
@@ -49,9 +49,14 @@ export function matchesRoleKey(key: (typeof roleKeys)[number], name: string) {
     .replace(/\p{M}/gu, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
-  if (key in rpNames) return label === rpNames[key as keyof typeof rpNames];
+  if (key in rpNames)
+    return (rpNames[key as keyof typeof rpNames] as readonly string[]).includes(
+      label,
+    );
   const house = key.slice('house:'.length);
-  return label === house || label === `house ${house}`;
+  return (
+    label === house || label === `house ${house}` || label === `${house} house`
+  );
 }
 
 export function parseRoleInventory(

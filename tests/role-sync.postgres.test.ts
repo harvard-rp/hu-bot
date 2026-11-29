@@ -87,6 +87,24 @@ it.skipIf(!port || !password || !caFile)(
         signal,
       );
       expect(fake.held).toEqual(new Set([protectedRole]));
+      const before = fake.mutations.length;
+      fake.held.add(mapping['rp:student'].id);
+      await admin.query(
+        'DELETE FROM recette.role_sync_participants WHERE user_id=(SELECT auth_user_id FROM private.players WHERE id=$1)',
+        [player.player_id],
+      );
+      await reconcilePlayer(
+        player,
+        second.store,
+        rest,
+        mapping,
+        false,
+        summary(),
+        signal,
+      );
+      expect(fake.mutations).toHaveLength(before);
+      expect(fake.held.has(mapping['rp:student'].id)).toBe(true);
+
       await guarded.connect();
       await guarded.query('SET ROLE hu_role_sync_consumer');
       await expect(
