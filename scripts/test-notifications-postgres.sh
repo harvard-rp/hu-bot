@@ -3,7 +3,9 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 : "${HU_API_DIR:?Set HU_API_DIR to a local hu-api clone containing the pinned contract revision.}"
-api_ref=69c8564ab610d96aba405362c1d1443efd108bbb
+api_ref="${HU_API_REF:-HEAD}"
+git -C "$HU_API_DIR" cat-file -e "$api_ref:supabase/migrations/20261129140000_notification_audiences.sql" ||
+  { echo 'The HU-010A.4 backend migration is required at HU_API_REF.' >&2; exit 1; }
 pg_bin="${PG_BIN_DIR:-$(pg_config --bindir)}"
 for program in initdb pg_ctl psql; do
   test -x "$pg_bin/$program" || { echo "PostgreSQL 17+ binaries are required." >&2; exit 1; }

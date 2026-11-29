@@ -74,3 +74,11 @@ HU_API_DIR=/path/to/hu-api pnpm test:integration
 ```
 
 Set `PG_BIN_DIR` if `pg_config --bindir` does not resolve the installed server binaries. The runner creates and removes a loopback-only cluster, generates its own TLS certificate, and applies the pinned backend migrations over minimal local Auth fixtures. The bot connects with the restricted login. Discord responses are simulated throughout.
+
+## HU-010A.4 contract and presentation
+
+Deploy `20261129140000_notification_audiences.sql` before starting this worker. Claims use `claim_discord_v2`. Finish arguments and grant setup are unchanged. The first finish argument and nonce source are the delivery UUID, which stays unchanged for legacy owner deliveries. Staff fan-out has a different UUID per recipient. Queries or canary policies must use the delivery UUID rather than the originating event ID.
+
+Each personal event uses a French Crimson embed, timestamp and link to the character sheet. Staff alerts link to the review or reopening interface. Only the kind, recipient, timestamp, character UUID and delivery controls are supplied to the worker. The embed does not contain character content, staff feedback or decision rationale. Discord may complete an already leased send after access is revoked.
+
+Run the PostgreSQL integration tests against a local backend checkout that includes the audience migration. The runner uses its HEAD by default. Set `HU_API_REF` to select a different local commit.

@@ -1,8 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config.js';
+import {
+  renderNotification,
+  type NotificationMessage,
+} from '../src/notifications/message.js';
 import { createNotificationTransport } from '../src/notifications/discord.js';
 
 const eventId = '00112233-4455-4677-8899-aabbccddeeff';
+const event: NotificationMessage = {
+  kind: 'character_approved',
+  audience: 'player',
+  characterId: eventId,
+  createdAt: new Date('2026-11-29T14:30:00Z'),
+};
 const recipient = '100000000000000001';
 const channel = '100000000000000002';
 const campusUrl = 'https://campus.example.test/';
@@ -96,7 +106,7 @@ describe('notification configuration', () => {
 describe('Discord notification transport', () => {
   const signal = new AbortController().signal;
 
-  it('sends a generic DM with a stable 22-character enforced nonce and all mentions disabled', async () => {
+  it('sends a Crimson approval embed with a stable 22-character enforced nonce and all mentions disabled', async () => {
     const request = vi.fn<typeof fetch>();
     request.mockImplementation(async (url) =>
       Response.json({
@@ -104,10 +114,12 @@ describe('Discord notification transport', () => {
       }),
     );
     const send = createNotificationTransport(token, campusUrl, request);
-    await expect(send(recipient, eventId, signal)).resolves.toMatchObject({
+    await expect(
+      send(recipient, eventId, signal, event),
+    ).resolves.toMatchObject({
       outcome: 'sent',
     });
-    await send(recipient, eventId, signal);
+    await send(recipient, eventId, signal, event);
 
     expect(request.mock.calls[0]).toEqual([
       'https://discord.com/api/v10/users/@me/channels',
@@ -124,8 +136,26 @@ describe('Discord notification transport', () => {
     );
     expect(options?.signal).toBe(signal);
     expect(JSON.parse(String(options?.body))).toEqual({
-      content:
-        '**Harvard University — Digital Campus**\n\nUne nouvelle notification vous attend dans votre espace personnel.\n\nConsulter le Digital Campus : <https://campus.example.test/>',
+      embeds: [
+        expect.objectContaining({
+          title: 'Fiche validée',
+          color: 0xa51c30,
+          timestamp: '2026-11-29T14:30:00.000Z',
+        }),
+      ],
+      components: [
+        {
+          type: 1,
+          components: [
+            {
+              type: 2,
+              style: 5,
+              label: 'Consulter la fiche',
+              url: campusUrl + 'account/characters/' + eventId,
+            },
+          ],
+        },
+      ],
       nonce: 'ABEiM0RVRneImaq7zN3u_w',
       enforce_nonce: true,
       allowed_mentions: {
@@ -158,7 +188,7 @@ describe('Discord notification transport', () => {
           Response.json({ code, sensitive: 'fixture-private' }, { status }),
         );
       const send = createNotificationTransport(token, campusUrl, request);
-      await expect(send(recipient, eventId, signal)).resolves.toEqual({
+      await expect(send(recipient, eventId, signal, event)).resolves.toEqual({
         outcome,
         pauseSeconds: 0,
       });
@@ -177,7 +207,7 @@ describe('Discord notification transport', () => {
       ),
     );
     const send = createNotificationTransport(token, campusUrl, request);
-    await expect(send(recipient, eventId, signal)).resolves.toEqual({
+    await expect(send(recipient, eventId, signal, event)).resolves.toEqual({
       outcome: 'rate_limited',
       retryAfterSeconds: 13,
       global: true,
@@ -195,11 +225,15 @@ describe('Discord notification transport', () => {
         }),
       );
     const send = createNotificationTransport(token, campusUrl, request);
-    await expect(send(recipient, eventId, signal)).resolves.toMatchObject({
+    await expect(
+      send(recipient, eventId, signal, event),
+    ).resolves.toMatchObject({
       retryAfterSeconds: 1,
       global: false,
     });
-    await expect(send(recipient, eventId, signal)).resolves.toMatchObject({
+    await expect(
+      send(recipient, eventId, signal, event),
+    ).resolves.toMatchObject({
       retryAfterSeconds: 31,
       global: true,
     });
@@ -223,9 +257,47 @@ describe('Discord notification transport', () => {
         new TypeError('fixture body or header must stay private'),
       );
     const send = createNotificationTransport(token, campusUrl, request);
-    await expect(send(recipient, eventId, signal)).resolves.toEqual({
+    await expect(send(recipient, eventId, signal, event)).resolves.toEqual({
       outcome: 'retry',
       pauseSeconds: 21,
     });
   });
+});
+
+it('renders all personal events and uses unique recipient nonces for staff routes', () => {
+  const kinds = [
+    'character_submitted',
+    'character_changes_requested',
+    'character_approved',
+    'character_rejected',
+    'character_archived',
+    'character_reopening_requested',
+    'character_reopening_accepted',
+    'character_reopening_declined',
+  ] as const;
+  const messages = kinds.map((kind) =>
+    renderNotification(campusUrl, eventId, { ...event, kind }),
+  );
+  expect(
+    new Set(messages.map((message) => message.embeds?.[0]?.title)).size,
+  ).toBe(8);
+  const review = renderNotification(campusUrl, eventId, {
+    ...event,
+    audience: 'staff_review',
+    kind: 'character_submitted',
+  });
+  const reopen = renderNotification(
+    campusUrl,
+    '00112233-4455-4677-8899-aabbccddee11',
+    {
+      ...event,
+      audience: 'staff_reopen',
+      kind: 'character_reopening_requested',
+    },
+  );
+  expect(JSON.stringify(review)).toContain(
+    '/account/staff/characters/' + eventId,
+  );
+  expect(JSON.stringify(reopen)).toContain('/account/reopening/' + eventId);
+  expect(review.nonce).not.toBe(reopen.nonce);
 });
