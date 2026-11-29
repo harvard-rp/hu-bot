@@ -1,4 +1,5 @@
 import { writeSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { loadConfig } from './config.js';
 import {
   createDiscordClient,
@@ -11,6 +12,9 @@ import { OperationError, reportFailure } from './errors.js';
 import { collectInventory } from './inventory/discord-inventory.js';
 import { saveInventory } from './inventory/output.js';
 import { createLogger } from './logger.js';
+import { createNotificationTransport } from './notifications/discord.js';
+import { createNotificationStore } from './notifications/store.js';
+import { runNotificationWorker } from './notifications/worker.js';
 
 async function main(): Promise<void> {
   let logger = createLogger('info', process.env.DISCORD_TOKEN?.trim() ?? '');
@@ -57,7 +61,36 @@ async function main(): Promise<void> {
     signal.throwIfAborted();
     const client = createDiscordClient(signal);
     wireDiscordEvents(client, config.guildId, logger);
-    await runBot(client, config.token, signal);
+    const notifications = config.notifications;
+    if (!notifications && config.notificationsRequested) {
+      logger.log('warn', 'notifications.writes_disabled');
+    }
+    await runBot(
+      client,
+      config.token,
+      signal,
+      notifications
+        ? async (workerSignal) => {
+            const ca = notifications.caFile
+              ? await readFile(notifications.caFile, 'utf8')
+              : undefined;
+            const { store, close } = createNotificationStore(
+              notifications.database,
+              logger,
+              ca,
+            );
+            try {
+              const send = createNotificationTransport(
+                config.token,
+                notifications.campusUrl,
+              );
+              await runNotificationWorker(store, send, logger, workerSignal);
+            } finally {
+              await close();
+            }
+          }
+        : undefined,
+    );
   } catch (error) {
     if (
       controller.signal.aborted &&

@@ -10,11 +10,11 @@ Keep `.env` private and retain the existing `DISCORD_TOKEN`. The two IDs can be 
 | `DISCORD_CLIENT_ID`      | Existing Discord application ID.                        | Required, new since Python |
 | `DISCORD_GUILD_ID`       | Target server ID.                                       | Required, new since Python |
 | `LOG_LEVEL`              | `debug`, `info`, `warn`, or `error`.                    | `info`                     |
-| `DISCORD_WRITES_ENABLED` | Future role policy switch.                              | `false`                    |
+| `DISCORD_WRITES_ENABLED` | Global Discord write gate.                              | `false`                    |
 | `DISCORD_RP_ROLE_IDS`    | Comma-separated role IDs approved for future RP writes. | Empty                      |
 | `DISCORD_STAFF_ROLE_IDS` | Comma-separated protected staff role IDs.               | Empty                      |
 
-The local scripts load `.env` if present, with exported variables taking precedence. Compose injects environment variables from its `env_file`. The build takes no Discord variables. Keep hu-api settings for a later mission.
+The local scripts load `.env` if present, with exported variables taking precedence. Compose injects environment variables from its `env_file`. The build takes no Discord variables. See [Netflux notification rollout](NOTIFICATIONS.md#netflux-rollout) for the optional notification worker and its settings.
 
 ## Build and check offline
 

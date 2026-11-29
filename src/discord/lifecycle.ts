@@ -4,6 +4,7 @@ export async function runBot(
   client: Pick<Client, 'login' | 'destroy'>,
   token: string,
   signal: AbortSignal,
+  onConnected?: (signal: AbortSignal) => Promise<void>,
 ): Promise<void> {
   if (signal.aborted) return;
 
@@ -13,6 +14,7 @@ export async function runBot(
 
   try {
     await Promise.race([client.login(token), stopped]);
+    if (!signal.aborted && onConnected) await onConnected(signal);
     await stopped;
   } finally {
     signal.removeEventListener('abort', onAbort);
