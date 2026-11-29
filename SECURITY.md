@@ -12,4 +12,4 @@ If a token is exposed, notify the owner and coordinate rotation on the existing 
 
 The gateway uses only the `Guilds` intent. The inventory makes GET requests, scopes reads to one configured guild, and writes local files with restricted permissions. Inventory files can reveal private channel names and role structure. Keep them private and remove them when the audit is complete.
 
-The role policy defaults to disabled writes, requires explicit RP role IDs, and gives configured staff protection precedence. The code contains no Discord write operations. See [Discord integration](docs/DISCORD_INTEGRATION.md) for details.
+The role policy defaults to disabled writes, requires explicit RP role IDs, and gives configured staff protection precedence. Notifications can create DMs only when both write gates are enabled. Use a separately provisioned PostgreSQL login with verified TLS and the restricted notification consumer role. Keep the password, DSN, recipient IDs, event IDs, lease tokens, and response bodies out of logs. See [Discord integration](docs/DISCORD_INTEGRATION.md) for details.

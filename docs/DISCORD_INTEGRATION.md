@@ -26,4 +26,4 @@ Permission calculation follows [Discord's permission precedence](https://docs.di
 
 ## Future write policy
 
-`DISCORD_WRITES_ENABLED` defaults to `false`. The pure policy additionally requires an explicit RP role ID and a populated staff protection list. A staff ID takes precedence over an RP allowlist entry. Keep the bot role below staff roles and above approved RP roles. Review both lists and re-check live hierarchy and target-member restrictions before implementing any future write path. The flag has no live write effect in HU-008.
+`DISCORD_WRITES_ENABLED` defaults to `false`. The pure policy additionally requires an explicit RP role ID and a populated staff protection list. A staff ID takes precedence over an RP allowlist entry. Keep the bot role below staff roles and above approved RP roles. Review both lists and re-check live hierarchy and target-member restrictions before implementing any future write path. Role synchronization remains outside this implementation. Read the [notification delivery gates](NOTIFICATIONS.md#configuration) before enabling direct messages.
