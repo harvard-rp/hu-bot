@@ -4,7 +4,7 @@ import {
   roleChangeAllowed,
   type RoleMapping,
 } from '../services/role-sync-policy.js';
-import { roleKeys } from './config.js';
+import { accessRoleKeys, roleKeys } from './config.js';
 import { DiscordSyncError, type RoleSyncDiscord } from './discord.js';
 import type { RoleSyncStore } from './store.js';
 
@@ -29,6 +29,17 @@ function action(
       : 'remove';
 }
 
+function accessKey(keys: readonly string[], mapping: RoleMapping) {
+  const [pass, noSheet] = accessRoleKeys;
+  const hasPass = keys.includes(pass);
+  if (
+    hasPass === keys.includes(noSheet) ||
+    keys.some((key) => !Object.hasOwn(mapping, key))
+  )
+    return;
+  return hasPass ? pass : noSheet;
+}
+
 export async function reconcilePlayer(
   player: { player_id: string; discord_id: string },
   store: RoleSyncStore,
@@ -39,11 +50,8 @@ export async function reconcilePlayer(
   signal: AbortSignal,
 ) {
   const initial = await store.desired(player.player_id);
-  if (
-    !initial ||
-    initial.discord_id !== player.discord_id ||
-    initial.role_keys.some((key) => !Object.hasOwn(mapping, key))
-  ) {
+  const wantedAccess = initial && accessKey(initial.role_keys, mapping);
+  if (!initial || initial.discord_id !== player.discord_id || !wantedAccess) {
     summary.blocked++;
     return;
   }
@@ -52,7 +60,14 @@ export async function reconcilePlayer(
     summary.unavailable++;
     return;
   }
-  for (const key of roleKeys) {
+  const [pass, noSheet] = accessRoleKeys;
+  const obsoleteAccess = wantedAccess === pass ? noSheet : pass;
+  let plannedAccessRemoval: string | undefined;
+  for (const key of [
+    obsoleteAccess,
+    wantedAccess,
+    ...roleKeys.filter((key) => key !== pass && key !== noSheet),
+  ]) {
     const role = mapping[key];
     if (!action(initial.role_keys, target.roles, key, role.id)) continue;
     // Neither Discord role metadata nor character eligibility is cached across writes.
@@ -65,20 +80,29 @@ export async function reconcilePlayer(
     if (
       !latest ||
       latest.discord_id !== player.discord_id ||
-      latest.role_keys.some((value) => !Object.hasOwn(mapping, value))
+      accessKey(latest.role_keys, mapping) !== wantedAccess
     ) {
       summary.blocked++;
       return;
     }
     const change = action(latest.role_keys, state.memberRoles, key, role.id);
     if (!change) continue;
-    if (!roleChangeAllowed(role, state)) {
+    // Revoke the obsolete access role before granting its replacement.
+    if (
+      (key === wantedAccess &&
+        state.memberRoles.includes(mapping[obsoleteAccess].id) &&
+        plannedAccessRemoval !== obsoleteAccess) ||
+      !roleChangeAllowed(role, state)
+    ) {
       summary.blocked++;
       continue;
     }
     const label = `${change}:${key}`;
     summary.planned[label] = (summary.planned[label] ?? 0) + 1;
-    if (dryRun) continue;
+    if (dryRun) {
+      if (key === obsoleteAccess) plannedAccessRemoval = obsoleteAccess;
+      continue;
+    }
     try {
       await discord.change(
         player.discord_id,

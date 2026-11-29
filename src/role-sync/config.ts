@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { parseDatabaseUrl } from '../notifications/config.js';
 
+export const accessRoleKeys = ['access:pass_rp', 'access:no_sheet'] as const;
+
 export const roleKeys = [
   'rp:student',
   'rp:teacher',
@@ -18,6 +20,7 @@ export const roleKeys = [
   'house:pforzheimer',
   'house:quincy',
   'house:winthrop',
+  ...accessRoleKeys,
 ] as const;
 
 const snowflake = z.string().regex(/^[1-9][0-9]{16,19}$/);
@@ -35,11 +38,13 @@ const inventory = z.strictObject({
 });
 export type RoleInventory = z.output<typeof inventory>;
 
-const rpNames = {
+const roleNames = {
   'rp:student': ['eleve', 'eleves'],
   'rp:teacher': ['professeur', 'professeurs'],
   'rp:staff_member': ['personnel', 'personnel de l universite'],
   'rp:citizen': ['citoyen', 'citoyens'],
+  'access:pass_rp': ['pass rp'],
+  'access:no_sheet': ['sans fiche'],
 } as const;
 
 export function matchesRoleKey(key: (typeof roleKeys)[number], name: string) {
@@ -49,10 +54,10 @@ export function matchesRoleKey(key: (typeof roleKeys)[number], name: string) {
     .replace(/\p{M}/gu, '')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
-  if (key in rpNames)
-    return (rpNames[key as keyof typeof rpNames] as readonly string[]).includes(
-      label,
-    );
+  if (key in roleNames)
+    return (
+      roleNames[key as keyof typeof roleNames] as readonly string[]
+    ).includes(label);
   const house = key.slice('house:'.length);
   return (
     label === house || label === `house ${house}` || label === `${house} house`
