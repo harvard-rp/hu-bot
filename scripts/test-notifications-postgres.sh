@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 : "${HU_API_DIR:?Set HU_API_DIR to a local hu-api clone containing the pinned contract revision.}"
 api_ref="${HU_API_REF:-HEAD}"
 suite="${1:-notifications}"
-case "$suite" in notifications|role-sync) ;; *) echo 'Unknown PostgreSQL test suite.' >&2; exit 1;; esac
+case "$suite" in notifications|role-sync|boost-observation) ;; *) echo 'Unknown PostgreSQL test suite.' >&2; exit 1;; esac
 git -C "$HU_API_DIR" cat-file -e "$api_ref:supabase/migrations/20261129140000_notification_audiences.sql" ||
   { echo 'The HU-010A.4 backend migration is required at HU_API_REF.' >&2; exit 1; }
 pg_bin="${PG_BIN_DIR:-$(pg_config --bindir)}"
@@ -77,6 +77,13 @@ if [[ "$suite" == role-sync ]]; then
 create role hu_role_sync_login login noinherit nosuperuser nocreatedb nocreaterole
   noreplication nobypassrls password :'fixture_password';
 grant hu_role_sync_consumer to hu_role_sync_login with inherit false, set true;
+SQL
+fi
+if [[ "$suite" == boost-observation ]]; then
+  psql_local -v "fixture_password=$HU_BOT_TEST_PG_PASSWORD" <<'SQL'
+create role hu_boost_observation_login login noinherit nosuperuser nocreatedb nocreaterole
+  noreplication nobypassrls password :'fixture_password';
+grant hu_boost_consumer to hu_boost_observation_login with inherit false, set true;
 SQL
 fi
 node node_modules/vitest/vitest.mjs run "tests/$suite.postgres.test.ts"

@@ -1,3 +1,4 @@
+import { runBoostObservation } from './boost-observation/worker.js';
 import { once } from 'node:events';
 import { Events } from 'discord.js';
 import { writeSync } from 'node:fs';
@@ -93,6 +94,26 @@ async function main(): Promise<void> {
     const mapping = roleMapping;
     await runBot(client, config.token, signal, async (workerSignal) => {
       const tasks: Promise<void>[] = [];
+      const observer = config.boostObservation;
+      if (observer)
+        tasks.push(
+          (async () => {
+            try {
+              const ca = observer.caFile
+                ? await readFile(observer.caFile, 'utf8')
+                : undefined;
+              await runBoostObservation(
+                { database: observer.database, ca, guild: config.guildId },
+                rest,
+                logger,
+                workerSignal,
+              );
+            } catch {
+              if (!workerSignal.aborted)
+                logger.log('error', 'boost_observation.worker_unavailable');
+            }
+          })(),
+        );
       if (notifications)
         tasks.push(
           (async () => {
