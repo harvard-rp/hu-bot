@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { roleSyncSchema } from './role-sync/config.js';
-import { notificationsSchema } from './notifications/config.js';
+import {
+  notificationsSchema,
+  parseDatabaseUrl,
+} from './notifications/config.js';
 
 const snowflake = z
   .string()
@@ -19,6 +22,7 @@ const configSchema = z.object({
   DISCORD_GUILD_ID: snowflake,
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
   DISCORD_NOTIFICATIONS_ENABLED: z.enum(['true', 'false']).default('false'),
+  DISCORD_BOOST_OBSERVATION_ENABLED: z.enum(['true', 'false']).default('false'),
   DISCORD_ROLE_SYNC_ENABLED: z.enum(['true', 'false']).default('false'),
   DISCORD_ROLE_SYNC_DRY_RUN: z.enum(['true', 'false']).default('true'),
   DISCORD_WRITES_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -72,8 +76,24 @@ export function loadConfig(env: NodeJS.ProcessEnv) {
       ]);
     roleSync = { settings: validated.data, dryRun };
   }
+  let boostObservation = null;
+  if (config.DISCORD_BOOST_OBSERVATION_ENABLED === 'true') {
+    const database = parseDatabaseUrl(
+      env.DISCORD_BOOST_OBSERVATION_DATABASE_URL ?? '',
+    );
+    if (
+      !database ||
+      !/^hu_boost_observation_login(?:\.[a-z0-9]+)?$/.test(database.user)
+    )
+      throw new ConfigurationError(['DISCORD_BOOST_OBSERVATION_DATABASE_URL']);
+    const caFile = env.DISCORD_BOOST_OBSERVATION_CA_FILE || undefined;
+    if (caFile && !caFile.startsWith('/'))
+      throw new ConfigurationError(['DISCORD_BOOST_OBSERVATION_CA_FILE']);
+    boostObservation = { database, caFile };
+  }
   return {
     roleSync,
+    boostObservation,
     token: config.DISCORD_TOKEN,
     applicationId: config.DISCORD_CLIENT_ID,
     guildId: config.DISCORD_GUILD_ID,
