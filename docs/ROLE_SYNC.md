@@ -33,3 +33,9 @@ Use `--check-config` to validate the private map offline once mounted. In dry-ru
 ## Verification
 
 Run `pnpm test`, then `HU_API_DIR=/path/to/hu-api pnpm test:role-sync:integration` with PostgreSQL 17 binaries and OpenSSL. Point `HU_API_REF` to a commit including the role-sync migration. Simulated Discord accepts or rejects requests while the dedicated login reads an actual TLS PostgreSQL fixture. The original notification integration test runs with `pnpm test:integration`.
+
+## Recette rollout
+
+Apply the backend recette scope migration before enabling this worker. The database pages only linked, admitted and explicitly enrolled accounts in `staff` mode. An account leaving this scope is skipped even if pagination already returned it. Enrol one test account and observe the dry-run, then expand the scope account by account. Removing enrolment leaves existing Discord roles in place.
+
+The inventory generator accepts exact normalized labels, including the plural French RP names, `Personnel de l’Université` and the catalogue House name before or after `House`. Decorations and styled characters are normalized. Similar names, such as parent roles, do not match. IDs, privileged-role checks and hierarchy restrictions remain mandatory.

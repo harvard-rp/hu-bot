@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config.js';
-import { parseRoleInventory } from '../src/role-sync/config.js';
+import { matchesRoleKey, parseRoleInventory } from '../src/role-sync/config.js';
 import { createRoleSyncDiscord } from '../src/role-sync/discord.js';
 import { reconcilePlayer, runRoleSync } from '../src/role-sync/worker.js';
 import {
@@ -340,4 +340,16 @@ it('defaults off, requires a dedicated login and gates real mutations separately
         ),
     }),
   ).toThrow();
+});
+
+it.each([
+  ['rp:student', '˖ ⁺ ⸝⸝ 𝐄lèves ๑'],
+  ['rp:teacher', '𝐏rofesseurs'],
+  ['rp:staff_member', '𝐏ersonnel de l’Université'],
+  ['rp:citizen', '𝐂itoyens'],
+  ['house:adams', '𝐀dams 𝐇ouse'],
+] as const)('accepts only complete normalized labels for %s', (key, name) => {
+  expect(matchesRoleKey(key, name)).toBe(true);
+  expect(matchesRoleKey(key, 'Parents ' + name)).toBe(false);
+  expect(matchesRoleKey(key, name + ' HRP')).toBe(false);
 });

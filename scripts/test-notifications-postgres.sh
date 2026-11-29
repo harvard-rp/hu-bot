@@ -71,7 +71,7 @@ create role hu_bot_notification_login login noinherit nosuperuser nocreatedb noc
 grant hu_notification_consumer to hu_bot_notification_login with inherit false, set true;
 SQL
 if [[ "$suite" == role-sync ]]; then
-  git -C "$HU_API_DIR" show "$api_ref:supabase/tests/fixtures/role-sync.sql" > "$work/role-sync-fixture.sql"
+  git -C "$HU_API_DIR" show "$api_ref:supabase/tests/fixtures/role-sync.psql" > "$work/role-sync-fixture.sql"
   psql_local --single-transaction -f "$work/role-sync-fixture.sql"
   psql_local -v "fixture_password=$HU_BOT_TEST_PG_PASSWORD" <<'SQL'
 create role hu_role_sync_login login noinherit nosuperuser nocreatedb nocreaterole
